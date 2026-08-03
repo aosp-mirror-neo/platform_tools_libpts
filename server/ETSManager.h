@@ -24,11 +24,11 @@
 extern "C" {
 #endif
 
-typedef bool(__stdcall* LPDEVICESEARCH)(const char* pchAddr,
-                                        const char* pchName,
-                                        const char* pchCod);
+typedef bool(__cdecl* LPDEVICESEARCH)(const char* pchAddr,
+                                      const char* pchName,
+                                      const char* pchCod);
 
-typedef bool(__stdcall* LPDONGLEMSG)(const char* pchMsg);
+typedef bool(__cdecl* LPDONGLEMSG)(const char* pchMsg);
 
 bool InitGetDevInfoWithCallbacks(const char* pchExeInstallDir,
                                  LPDEVICESEARCH devSearchCallback,
@@ -44,16 +44,10 @@ typedef bool(__cdecl* LPUSEAUTOIMPLICITSEND)(void);
 
 typedef char*(__cdecl* LPAUTOIMPLICITSEND)(char* description, UINT style);
 
-typedef bool(__stdcall* LPLOG)(const char* pchLogTime,
-                               const char* pchLogDescription,
-                               const char* pchLogMessage, int nLogType,
-                               void* pProject);
-
-typedef bool(__stdcall* LPDEVICESEARCH)(const char* pchAddr,
-                                        const char* pchName,
-                                        const char* pchCod);
-
-typedef bool(__stdcall* LPDONGLEMSG)(const char* pchMsg);
+typedef bool(__cdecl* LPLOG)(const char* pchLogTime,
+                             const char* pchLogDescription,
+                             const char* pchLogMessage, int nLogType,
+                             void* pProject);
 
 bool RegisterProfileWithCallbacks(
     const char* pchProfileName,
