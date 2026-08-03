@@ -4,6 +4,7 @@
 
 ## Architecture & Features
 
+- **PTS C++ Server (`server/`)**: 32-bit Windows binary (`server.exe`) interfacing directly with the PTS `ETSManager.dll` SDK and coordinating test execution over bidirectional TCP socket IPC.
 - **Wine Prefix Management (`libpts.wine`)**: Creates and initializes isolated Wine prefixes with headless display (`xvfb`), ALSA dummy audio capture, and COM port symbolic links.
 - **Automated PTS Installer (`libpts.installer`)**: Extracts and configures PTS Windows binaries, VC redistributables, and `server.exe` inside Wine `drive_c`.
 - **HCI Bridge & BTSnoop Logger (`libpts.hci`)**: Bridges Linux PTY (mapped to Wine COM ports) to TCP Rootcanal sockets with real-time BTSnoop packet capture (`.log`/`.pcap`).
@@ -20,6 +21,11 @@ tools/libpts/
 ├── pyproject.toml              # Python package metadata (setuptools / uv / pip)
 ├── README.md                   # Documentation
 ├── OWNERS                      # Code owners
+├── server/                     # PTS Windows server binary source & build
+│   ├── ETSManager.h            # PTS ETSManager SDK header definitions
+│   ├── main.cc                 # PTS C++ server implementation (Win32 & TCP IPC)
+│   ├── Makefile                # MinGW cross-compilation Makefile
+│   └── BUILD                   # Bazel/Blaze build definition
 └── libpts/
     ├── __init__.py             # Package exports
     ├── config_models.py        # PICS and PIXIT data models
@@ -36,6 +42,31 @@ tools/libpts/
     └── script/
         └── generate_mmi_ids.py # ATS PDF to mmi_ids.json extractor
 ```
+
+## Building the PTS Server (`server.exe`)
+
+The PTS server executable is cross-compiled for 32-bit Windows (`i686-w64-mingw32`) using MinGW:
+
+### Prerequisites
+
+```bash
+sudo apt install g++-mingw-w64-i686 binutils-mingw-w64-i686 make
+```
+
+### Build Commands
+
+```bash
+# Build server.exe
+make -C server
+
+# Clean build artifacts
+make -C server clean
+```
+
+### Build Details
+
+- **Import Library Generation**: Automatically extracts export symbols from `ETSManager.h` to generate `ETSManager.def` and generates `libETSManager.a` via `dlltool`.
+- **Lightweight Binary**: Uses native Win32 synchronization (`CreateEventA`, `CRITICAL_SECTION`) and Windows standard C runtime (`msvcrt.dll`), yielding a compact standalone binary (~54 KB) without runtime DLL dependencies.
 
 ## Build & Installation
 
