@@ -24,16 +24,6 @@
 #include <cstring>
 #include <cwchar>
 
-// Override __stdcall to __cdecl.
-// The official ETSManager.h SDK header declares callbacks as __stdcall.
-// However, binary analysis of ETSManager.dll and the official
-// ETSPythonClient.py verify that the DLL and its expected callbacks actually
-// use the __cdecl calling convention on modern PTS versions (like v8.9.1).
-// Calling them as __stdcall causes stack corruption and silent immediate
-// crashes (exit code 0xC0000409) on native Windows.
-#undef __stdcall
-#define __stdcall __cdecl
-
 #include "ETSManager.h"
 
 static CRITICAL_SECTION g_stdout_cs;
@@ -90,7 +80,14 @@ class StringBuilder {
   void ensure_capacity(size_t needed) {
     if (needed <= cap_) return;
     while (cap_ < needed) cap_ *= 2;
-    buf_ = static_cast<char*>(std::realloc(buf_, cap_));
+    char* new_buf = static_cast<char*>(std::realloc(buf_, cap_));
+    if (!new_buf) {
+      std::fprintf(stderr, "Out of memory in StringBuilder::ensure_capacity\n");
+      std::free(buf_);
+      buf_ = nullptr;
+      std::abort();
+    }
+    buf_ = new_buf;
   }
 
   char* buf_;
@@ -227,7 +224,7 @@ static void json_escape(const char* string, StringBuilder& out) {
   std::free(ubuf);
 }
 
-static bool __stdcall on_device(const char* pchAddr, const char* pchName,
+static bool __cdecl on_device(const char* pchAddr, const char* pchName,
                                 const char* pchCod) {
   (void)pchAddr;
   (void)pchName;
@@ -235,7 +232,7 @@ static bool __stdcall on_device(const char* pchAddr, const char* pchName,
   return true;
 }
 
-static bool __stdcall on_dongle_msg(const char* message) {
+static bool __cdecl on_dongle_msg(const char* message) {
   (void)message;
   return true;
 }
@@ -285,8 +282,8 @@ static char* __cdecl on_implicit_send(char* description, UINT style) {
 
 #define LOG_TYPE_FINAL_VERDICT (5)
 
-static bool __stdcall on_log(const char* time, const char* description,
-                             const char* message, int type, void* user) {
+static bool __cdecl on_log(const char* time, const char* description,
+                            const char* message, int type, void* user) {
   (void)user;
 
   {
@@ -356,10 +353,22 @@ int main(int argc, char* argv[]) {
   clean_argv[clean_argc++] = argv[0];
 
   for (int i = 1; i < argc; i++) {
-    if (std::strcmp(argv[i], "--tcp-port") == 0 && i + 1 < argc) {
-      tcp_port = std::atoi(argv[++i]);
-    } else if (std::strcmp(argv[i], "--tcp-host") == 0 && i + 1 < argc) {
-      tcp_host = argv[++i];
+    if (std::strcmp(argv[i], "--tcp-port") == 0) {
+      if (i + 1 < argc) {
+        tcp_port = std::atoi(argv[++i]);
+      } else {
+        std::fprintf(stderr, "Error: --tcp-port requires an argument\n");
+        std::free(clean_argv);
+        return 1;
+      }
+    } else if (std::strcmp(argv[i], "--tcp-host") == 0) {
+      if (i + 1 < argc) {
+        tcp_host = argv[++i];
+      } else {
+        std::fprintf(stderr, "Error: --tcp-host requires an argument\n");
+        std::free(clean_argv);
+        return 1;
+      }
     } else {
       clean_argv[clean_argc++] = argv[i];
     }
@@ -388,9 +397,21 @@ int main(int argc, char* argv[]) {
   char const* profile = clean_argv[2];
   char const* test = clean_argv[3];
 
-  char directory[256];
-  GetModuleFileNameA(nullptr, directory, sizeof(directory));
-  *std::strrchr(directory, '\\') = '\0';
+  char directory[MAX_PATH];
+  DWORD dir_len = GetModuleFileNameA(nullptr, directory, sizeof(directory));
+  if (dir_len == 0 || dir_len >= sizeof(directory)) {
+    std::strcpy(directory, ".");
+  } else {
+    char* last_slash = std::strrchr(directory, '\\');
+    if (!last_slash) {
+      last_slash = std::strrchr(directory, '/');
+    }
+    if (last_slash) {
+      *last_slash = '\0';
+    } else {
+      std::strcpy(directory, ".");
+    }
+  }
 
   bool success;
 
