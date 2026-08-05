@@ -133,7 +133,6 @@ class HciBridge:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._stop_event = threading.Event()
         self._threads: list[threading.Thread] = []
-        self._reset_pending = False
         self.logger = logging.getLogger(__name__)
 
     def _drain_stale_buffers(self) -> None:
@@ -212,13 +211,6 @@ class HciBridge:
                 if self.snooper:
                     self.snooper.feed_bytes(data, is_received=False)
 
-                # Check if PTS sent HCI_Reset command (01 03 0c 00)
-                if b"\x01\x03\x0c\x00" in data:
-                    self.logger.warning(
-                        "HciBridge: HCI_Reset command (0x0c03) sent by PTS! Filtering pre-reset stale events."
-                    )
-                    self._reset_pending = True
-
                 self.sock.sendall(data)
             except Exception as e:  # pylint: disable=broad-exception-caught
                 if not self._stop_event.is_set():
@@ -239,28 +231,6 @@ class HciBridge:
                 )
                 if self.snooper:
                     self.snooper.feed_bytes(data, is_received=True)
-
-                if self._reset_pending:
-                    # Parse if this packet is Command Complete for HCI_Reset (0x0c03)
-                    # H4 Event format: 04 0e <len> <num_cmd_pkts> <opcode_lsb> <opcode_msb>
-                    if len(data) >= 6 and data[0] == 0x04 and data[1] == 0x0e:
-                        opcode = data[4] | (data[5] << 8)
-                        if opcode == 0x0c03:  # HCI_Reset
-                            self.logger.info(
-                                "HciBridge: Received HCI_Reset Command Complete (0x0c03)! Resyncing HCI stream."
-                            )
-                            self._reset_pending = False
-                        else:
-                            self.logger.warning(
-                                "HciBridge: Dropping stale pre-reset event (opcode 0x%04x) received while waiting for HCI_Reset Command Complete!",
-                                opcode,
-                            )
-                            continue
-                    else:
-                        self.logger.warning(
-                            "HciBridge: Dropping stale pre-reset packet (%s) while waiting for HCI_Reset Command Complete!",
-                            data.hex())
-                        continue
 
                 os.write(self.master_fd, data)
             except Exception as e:  # pylint: disable=broad-exception-caught
