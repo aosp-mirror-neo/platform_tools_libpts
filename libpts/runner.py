@@ -169,6 +169,9 @@ class Profile:
 
             def run_mmi(pts_addr_bytes: bytes, mmi_name: str, prompt: str, style: pts.MMIStyle,
                         profile: str, test_case_name: str) -> None:
+                if style == pts.MMIStyle.OK_CANCEL2:
+                    logger.info("Non-blocking MMI (OK_CANCEL2): Immediately sending OK to server")
+                    server.send_answer("OK")
                 try:
                     answer = interact_fn(
                         pts_addr_bytes or b"\x00" * 6,
@@ -235,10 +238,6 @@ class Profile:
 
                         logger.info("Mapped MMI: %s for %s", mmi_name, parsed_profile)
                         last_mmi_action = f"{mmi_name}: {prompt or description}"
-
-                        if style == pts.MMIStyle.OK_CANCEL2:
-                            logger.info("Non-blocking MMI (OK_CANCEL2): Sending immediate OK answer to server")
-                            server.send_answer("OK")
 
                         # Call the Mobly interaction handler
                         mmi_executor.submit(run_mmi, pts_addr_bytes, mmi_name, prompt, style,
