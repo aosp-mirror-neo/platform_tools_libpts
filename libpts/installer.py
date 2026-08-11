@@ -15,11 +15,13 @@
 
 from __future__ import annotations
 
+import importlib.resources
 import os
 import pathlib
 import re
 import shutil
 
+import libpts
 from libpts import wine as wine_lib
 
 PTS_PATH = "pts"
@@ -149,9 +151,17 @@ def is_pts_installation_needed(wine: wine_lib.Wine) -> bool:
     return not (wine.drive_c / PTS_PATH).exists()
 
 
-def install_server(wine: wine_lib.Wine, server_data: bytes) -> None:
-    """Installs the server script (server.py or server.pyc) into Wine and returns the filename."""
+def is_server_installation_needed(wine: wine_lib.Wine) -> bool:
+    """Checks if server.exe needs to be installed."""
+    return not (wine.drive_c / PTS_PATH / "bin" / "server.exe").exists()
+
+
+def install_server(wine: wine_lib.Wine, server_data: bytes | None = None) -> None:
+    """Installs the server binary (server.exe) into Wine."""
     server_path = wine.drive_c / PTS_PATH / "bin" / "server.exe"
+
+    if server_data is None:
+        server_data = importlib.resources.files(libpts).joinpath("data", "server.exe").read_bytes()
 
     if not server_data:
         raise RuntimeError("Server script data is empty")
