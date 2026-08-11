@@ -239,7 +239,6 @@ static bool __cdecl on_dongle_msg(const char* message) {
 
 static bool __cdecl on_use_auto_implicit_send(void) { return true; }
 
-#define MMI_STYLE_OK_CANCEL_2 (0x11141)
 #define ANSWER_BUF_SIZE 4096
 
 static char* __cdecl on_implicit_send(char* description, UINT style) {
@@ -254,28 +253,11 @@ static char* __cdecl on_implicit_send(char* description, UINT style) {
   }
 
   static char answer_buf[ANSWER_BUF_SIZE];
-  static unsigned to_skip = 0;
 
-  /* From Implicit_Send_8.0.3.pdf 3.4 MMI styles
-   *
-   * Note: When ImplicitSendStyle() is called with style MMI_Style_Ok_Cancel2,
-   * implementation may signal the IUT the requested action after the message
-   * tag is identified but it should not block in the function. Otherwise, it
-   * may block PTS from progressing. Implementation should always return "OK".
-   */
-  if (style == MMI_STYLE_OK_CANCEL_2) {
-    to_skip++;
-    return const_cast<char*>("OK");
-  }
-
-  /* Skip all the answer that we ignored and read one more answer */
   StringBuilder line;
-  for (unsigned i = 0; i < to_skip + 1; i++) {
-    read_input_line(line);
-    std::strncpy(answer_buf, line.c_str(), sizeof(answer_buf) - 1);
-    answer_buf[sizeof(answer_buf) - 1] = '\0';
-  }
-  to_skip = 0;
+  read_input_line(line);
+  std::strncpy(answer_buf, line.c_str(), sizeof(answer_buf) - 1);
+  answer_buf[sizeof(answer_buf) - 1] = '\0';
 
   return answer_buf;
 }
