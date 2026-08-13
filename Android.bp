@@ -23,5 +23,6 @@ python_library_host {
     ],
     data: [
         "libpts/data/mmi_ids.json",
+        "libpts/data/server.exe",
     ],
 }

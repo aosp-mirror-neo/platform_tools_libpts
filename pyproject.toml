@@ -17,7 +17,7 @@ where = ["."]
 include = ["libpts*"]
 
 [tool.setuptools.package-data]
-"libpts.data" = ["*.json"]
+"libpts.data" = ["*.json", "*.exe"]
 
 [tool.mypy]
 files = ["libpts"]
