@@ -101,7 +101,7 @@ uv add --editable ../../../../tools/libpts
 ## Basic Usage
 
 ```python
-from libpts import ets, installer, pts, runner, wine as wine_lib
+from libpts import config_models, ets, installer, pts, runner, wine as wine_lib
 
 # 1. Initialize Wine prefix
 with wine_lib.Wine("/tmp/pts-wine-prefix") as wine:
@@ -110,8 +110,9 @@ with wine_lib.Wine("/tmp/pts-wine-prefix") as wine:
         installer.install_pts(wine, installer_src_path="path/to/PTS_Setup.exe")
 
     # 3. Create test runner
+    pts_config = config_models.PtsConfig.from_dict(config_dict)
     pts_runner = runner.PTS(wine)
-    pts_runner.load_config(config_json_content, profile_name="A2DP")
+    pts_runner.load_config(pts_config, profile_name="A2DP")
     profile = pts_runner.profile("A2DP")
 
     # 4. Execute test case

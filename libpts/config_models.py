@@ -18,9 +18,32 @@ from __future__ import annotations
 import dataclasses
 import logging
 import pathlib
+from typing import Any
 import xml.etree.ElementTree as ET
 
 from libpts import installer
+
+
+@dataclasses.dataclass
+class PtsConfig:
+    """Represents ICS/IXIT/Skip configurations for PTS tests."""
+
+    ics: dict[str, bool] = dataclasses.field(default_factory=dict)
+    ixit: dict[str, dict[str, Any]] = dataclasses.field(default_factory=dict)
+    skip: set[str] = dataclasses.field(default_factory=set)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PtsConfig:
+        """Creates a PtsConfig instance from a dictionary."""
+        ics = {str(k): bool(v) for k, v in data.get("ics", {}).items()}
+        ixit = {
+            str(k): {str(ik): iv for ik, iv in v.items()}
+            for k, v in data.get("ixit", {}).items()
+            if isinstance(v, dict)
+        }
+        skip_raw = data.get("skip", [])
+        skip = set(skip_raw) if isinstance(skip_raw, (list, set, tuple)) else set()
+        return cls(ics=ics, ixit=ixit, skip=skip)
 
 
 @dataclasses.dataclass
