@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import collections
 import concurrent.futures
-import json
 import logging
 import pathlib
-import re
 from collections.abc import Callable
 from typing import BinaryIO
 
@@ -43,24 +41,19 @@ class PTS:
         self.ixit: dict[str, str] = {}
         self.skip: set[str] = set()
 
-    def load_config(self, content: str, profile_name: str) -> None:
-        """Loads ICS/IXIT configurations from a JSON file (stripping comments)."""
-        # Strip // comments
-        content = re.sub(r"//.*", "", content)
-        config = json.loads(content)
-
-        for ics, val in config.get("ics", {}).items():
+    def load_config(self, config: config_models.PtsConfig, profile_name: str) -> None:
+        """Loads ICS/IXIT configurations from a PtsConfig instance."""
+        for ics, val in config.ics.items():
             self.ics[ics.upper()] = val
 
-        ixit_map = config.get("ixit", {})
         # Load default IXIT
-        for ixit, val in ixit_map.get("default", {}).items():
+        for ixit, val in config.ixit.get("default", {}).items():
             self.ixit[ixit.upper()] = str(val)
         # Load profile specific IXIT
-        for ixit, val in ixit_map.get(profile_name, {}).items():
+        for ixit, val in config.ixit.get(profile_name, {}).items():
             self.ixit[ixit.upper()] = str(val)
 
-        self.skip.update(config.get("skip", []))
+        self.skip.update(config.skip)
 
     def profile(self, name: str) -> "Profile":
         return Profile(self, name)

@@ -21,6 +21,7 @@ from libpts import mmi
 from libpts import pts
 from libpts import runner
 from libpts import wine
+from libpts.config_models import PtsConfig
 
 __all__ = [
     "config_models",
@@ -31,4 +32,5 @@ __all__ = [
     "pts",
     "runner",
     "wine",
+    "PtsConfig",
 ]
