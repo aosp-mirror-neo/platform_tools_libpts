@@ -44,7 +44,14 @@ ALSA_CONFIG_FILE = """pcm.!default {
     format "wav"
 }"""
 
-logger = logging.getLogger(__file__)
+USER_REG_DEFAULT = """WINE REGISTRY Version 2
+;; All keys relative to \\User\\<sid>
+
+[Software\\Wine\\Drivers]
+"Graphics"="null"
+"""
+
+logger = logging.getLogger(__name__)
 
 
 def _wineserver_socket_exists(prefix: pathlib.Path) -> bool:
@@ -72,8 +79,20 @@ def _wineserver_socket_exists(prefix: pathlib.Path) -> bool:
     return False
 
 
-def _find_wineserver() -> str:
+def _find_wineserver(wine_path: pathlib.Path | None = None) -> str:
     """Finds the path to the wineserver executable matching the architecture."""
+    if wine_path is not None:
+        candidates = [
+            wine_path / "bin" / "wineserver",
+            wine_path / "wineserver",
+        ]
+        for c in candidates:
+            if c.exists() and os.access(c, os.X_OK):
+                return str(c)
+        raise FileNotFoundError(
+            f"Could not find a suitable wineserver executable in wine_path: {wine_path}"
+        )
+
     path = shutil.which("wineserver")
     if path and os.access(path, os.X_OK):
         return path
@@ -89,12 +108,43 @@ def _find_wineserver() -> str:
     raise RuntimeError("Could not find a suitable wineserver executable")
 
 
+def _find_wine(wine_path: pathlib.Path | None = None) -> str:
+    """Finds the path to the wine executable."""
+    if wine_path is not None:
+        candidates = [
+            wine_path / "bin" / "wine",
+            wine_path / "wine",
+        ]
+        for c in candidates:
+            if c.exists() and os.access(c, os.X_OK):
+                return str(c)
+        raise FileNotFoundError(
+            f"Could not find a suitable wine executable in wine_path: {wine_path}"
+        )
+
+    path = shutil.which("wine")
+    if path and os.access(path, os.X_OK):
+        return path
+
+    raise RuntimeError("Could not find wine executable")
+
+
 class Wine:
     """Manages a Wine prefix environment."""
 
-    def __init__(self, prefix: pathlib.Path):
+    def __init__(
+        self,
+        prefix: pathlib.Path,
+        wine_path: os.PathLike | str | None = None,
+    ):
         """Initializes the Wine prefix, creating it if it doesn't exist."""
         self.prefix = pathlib.Path(prefix).absolute()
+        self.wine_path: pathlib.Path | None = pathlib.Path(wine_path).absolute() if wine_path else None
+        if self.wine_path is not None and not self.wine_path.exists():
+            raise FileNotFoundError(f"Specified wine_path does not exist: {self.wine_path}")
+
+        self.wine_bin = _find_wine(self.wine_path)
+        self.wineserver_bin = _find_wineserver(self.wine_path)
         self._server_proc: subprocess.Popen[bytes] | None = None
 
         create_prefix = not self.prefix.exists()
@@ -113,6 +163,8 @@ class Wine:
                     f.write(EMPTY_FONTCONFIG_FILE)
                 with open(self.prefix / "alsa.conf", "w") as f:
                     f.write(ALSA_CONFIG_FILE)
+                with open(self.prefix / "user.reg", "w") as f:
+                    f.write(USER_REG_DEFAULT)
             except Exception as e:
                 # Cleanup on failure
                 if self.prefix.exists():
@@ -120,15 +172,21 @@ class Wine:
                 raise RuntimeError("Prefix creation failed") from e
 
         # Spawn wineserver
-        env = os.environ.copy()
-        env["WINEPREFIX"] = str(self.prefix)
+        server_env = os.environ.copy()
+        server_env.pop("DISPLAY", None)
+        server_env.pop("WAYLAND_DISPLAY", None)
+        server_env["WINEPREFIX"] = str(self.prefix)
+        if self.wine_path:
+            bin_dir = self.wine_path / "bin"
+            if bin_dir.exists():
+                cur_path = server_env.get("PATH", "")
+                server_env["PATH"] = f"{bin_dir}:{cur_path}" if cur_path else str(bin_dir)
 
         # Launch wineserver in foreground and persistent mode
-        wineserver_path = _find_wineserver()
-        logger.info("Using wineserver path: %s", wineserver_path)
+        logger.info("Using wineserver path: %s", self.wineserver_bin)
         self._server_proc = subprocess.Popen(
-            [wineserver_path, "--foreground", "--persistent"],
-            env=env,
+            [self.wineserver_bin, "--foreground", "--persistent"],
+            env=server_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -143,11 +201,14 @@ class Wine:
 
         # Run wineboot.exe (redirecting to file to avoid pipe deadlock from inherited FDs)
         boot_log_path = self.prefix / "wineboot.log"
-        boot_cmd = self.command("wineboot.exe", with_graphics=True)
+        boot_cmd = self.command("wineboot.exe")
+        boot_env = self._get_env()
+        # Override mscoree and mshtml during wineboot to prevent interactive GUI install dialogs
+        boot_env["WINEDLLOVERRIDES"] = f"mscoree,mshtml=;{boot_env.get('WINEDLLOVERRIDES', '')}"
         with open(boot_log_path, "w+") as boot_log:
             boot_proc = subprocess.Popen(
                 boot_cmd,
-                env=self._get_env(),
+                env=boot_env,
                 cwd=self.drive_c,
                 stdout=boot_log,
                 stderr=subprocess.STDOUT,
@@ -174,7 +235,7 @@ class Wine:
     def __del__(self) -> None:
         self.close()
 
-    def __enter__(self) -> "Wine":
+    def __enter__(self) -> Wine:
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
@@ -187,6 +248,8 @@ class Wine:
     def _get_env(self, audio_output_path: str | None = None) -> dict[str, str]:
         """Returns the environment variables for running Wine commands."""
         env = os.environ.copy()
+        env.pop("DISPLAY", None)
+        env.pop("WAYLAND_DISPLAY", None)
         env["WINEDLLOVERRIDES"] = "winebus.sys,wineusb.sys,winepulse.drv,winegstreamer="
         env["CUPS_SERVERROOT"] = "/dev/null"
         env["FONTCONFIG_FILE"] = str(self.prefix / "fonts.conf")
@@ -194,6 +257,16 @@ class Wine:
         env["WINEDEBUG"] = os.environ.get("WINEDEBUG", "-all")
         env["WINEPREFIX"] = str(self.prefix)
         env["USER"] = "pts"
+
+        if self.wine_path:
+            bin_dir = self.wine_path / "bin"
+            if bin_dir.exists():
+                cur_path = env.get("PATH", "")
+                env["PATH"] = f"{bin_dir}:{cur_path}" if cur_path else str(bin_dir)
+
+            env["WINELOADER"] = self.wine_bin
+            env["WINESERVER"] = self.wineserver_bin
+
         if audio_output_path:
             env["ALSA_OUTPUT_FILE"] = audio_output_path
         return env
@@ -202,32 +275,23 @@ class Wine:
         self,
         program: str,
         args: list[str] | None = None,
-        with_graphics: bool = False,
     ) -> list[str]:
         """Returns the command list to run the program in Wine."""
         if args is None:
             args = []
-        inner_cmd = []
-        if with_graphics:
-            inner_cmd += ["xvfb-run", "--auto-servernum"]
-        wine_path = shutil.which("wine")
-        if not wine_path:
-            raise RuntimeError("Could not find wine executable")
-        inner_cmd += [wine_path, program] + args
-        return inner_cmd
+        return [self.wine_bin, program] + args
 
     def run_command(
         self,
         program: str,
         args: list[str] | None = None,
-        with_graphics: bool = False,
         audio_output_path: str | None = None,
         stdout=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     ) -> subprocess.Popen[bytes]:
         """Runs a command in the Wine prefix."""
-        cmd = self.command(program, args=args, with_graphics=with_graphics)
+        cmd = self.command(program, args=args)
         return subprocess.Popen(
             cmd,
             env=self._get_env(audio_output_path),
