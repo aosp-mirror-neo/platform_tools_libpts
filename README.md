@@ -5,7 +5,7 @@
 ## Architecture & Features
 
 - **PTS C++ Server (`server/`)**: 32-bit Windows binary (`server.exe`) interfacing directly with the PTS `ETSManager.dll` SDK and coordinating test execution over bidirectional TCP socket IPC.
-- **Wine Prefix Management (`libpts.wine`)**: Creates and initializes isolated Wine prefixes with headless display (`xvfb`), ALSA dummy audio capture, and COM port symbolic links.
+- **Wine Prefix Management (`libpts.wine`)**: Creates and initializes isolated Wine prefixes with headless display (Wine null driver), ALSA dummy audio capture, and COM port symbolic links.
 - **Automated PTS Installer (`libpts.installer`)**: Extracts and configures PTS Windows binaries, VC redistributables, and `server.exe` inside Wine `drive_c`.
 - **HCI Bridge & BTSnoop Logger (`libpts.hci`)**: Bridges Linux PTY (mapped to Wine COM ports) to TCP Rootcanal sockets with real-time BTSnoop packet capture (`.log`/`.pcap`).
 - **PTS Server IPC (`libpts.pts`)**: Manages the `server.exe` process lifecycle and bidirectional JSON message communication over dynamic TCP sockets.

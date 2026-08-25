@@ -127,7 +127,7 @@ class Server:
                 args += [key, val_type, val]
 
         bin_dir = wine.drive_c / installer.PTS_PATH / "bin"
-        cmd = wine.command("server.exe", with_graphics=True) + args
+        cmd = wine.command("server.exe") + args
         env = wine._get_env(audio_output_path)
 
         self._proc = subprocess.Popen(
